@@ -1,49 +1,49 @@
-"""Predict campus occupancy with three nearest neighbors using only Python."""
+"""Predict the average crowd at a campus gym for a weekday and hour."""
 
 import csv
+from functools import lru_cache
 from pathlib import Path
 
-# Keep the last week separate so we can test on unseen days.
-with Path(__file__).with_name("campus.csv").open(newline="") as file:
-    rows = list(csv.DictReader(file))
+days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
-train = [row for row in rows if int(row["Day"]) <= 21]
-test = [row for row in rows if int(row["Day"]) > 21]
+with Path(__file__).with_name("gym.csv").open(newline="") as file:
+    rows = sorted(csv.DictReader(file), key=lambda row: row["date"])
 
-# KNN regression: find the three closest examples and average their counts.
-def predict(location, day_type, hour):
-    """Return the rounded estimate and the three counts used to compute it."""
-    def distance(row):
-        score = abs(int(row["Hour"]) - hour)
-        if row["Location"] != location:
-            score += 1
-        if row["DayType"] != day_type:
-            score += 1
-        return score
+# Train on earlier observations and test on the last quarter.
+split = len(rows) * 3 // 4
+train = rows[:split]
+test = rows[split:]
 
-    # Start with newer rows so recent days win ties.
-    nearest = sorted(reversed(train), key=distance)[:3]
-    counts = [int(row["People"]) for row in nearest]
-    return round(sum(counts) / 3), counts
+
+# Group earlier readings by weekday, newest first.
+history = [[] for day in days]
+for row in reversed(train):
+    day = int(row["day_of_week"])
+    history[day].append((int(row["hour"]), int(row["number_people"])))
+
+
+@lru_cache(maxsize=168)  # Compute each weekday/hour combination only once.
+def predict(day, hour):
+    def distance(reading):
+        return abs(reading[0] - hour)
+
+    # Equal distances keep their original order, so newer readings come first.
+    nearest = sorted(history[day], key=distance)[:60]
+    counts = [people for time, people in nearest]
+    return round(sum(counts) / len(counts))
 
 
 if __name__ == "__main__":
-    location = input("Location (library/canteen): ").strip().lower()
-    day = input("Day (weekday/weekend): ").strip().lower()
-    hour = input("Hour (8 to 18): ").strip()
+    day = input("Day (Monday to Sunday): ").strip().lower()
+    hour = input("Hour (0 to 23): ").strip()
+    if day not in days or hour not in [str(h) for h in range(24)]:
+        raise SystemExit("Enter a full day name and an hour from 0 to 23.")
 
-    if location not in ("library", "canteen") or day not in ("weekday", "weekend"):
-        raise SystemExit("Choose library or canteen and weekday or weekend.")
-    if hour not in [str(h) for h in range(8, 19)]:
-        raise SystemExit("Enter a whole hour from 8 to 18.")
+    estimate = predict(days.index(day), int(hour))
+    print("Estimated gym crowd:", estimate, "people")
 
-    prediction, counts = predict(location, day, int(hour))
-    print("Three nearest counts:", counts)
-    print("Predicted crowd:", prediction, "people")
-
-    # Average the size of the errors on all 154 test examples.
     total_error = 0
     for row in test:
-        guess, _ = predict(row["Location"], row["DayType"], int(row["Hour"]))
-        total_error += abs(guess - int(row["People"]))
+        guess = predict(int(row["day_of_week"]), int(row["hour"]))
+        total_error += abs(guess - int(row["number_people"]))
     print("Average test error:", round(total_error / len(test), 2), "people")

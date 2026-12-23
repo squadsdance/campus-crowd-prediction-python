@@ -1,15 +1,17 @@
-# Campus Crowd Predictor
+# Campus Gym Crowd Predictor
 
-A Python command-line program that estimates how many people are in the campus library or canteen. It uses K-nearest neighbors (KNN) regression on 616 simulated observations from `campus.csv`.
+A Python CLI that estimates how many people are at the gym for a given day and hour. It uses only the Python standard library.
 
-## Usage
+## Run
 
-Run this command from the project folder with Python 3. No extra packages are required.
+Keep `gym.csv` beside `crowd.py` and run `python crowd.py` with Python 3. Enter a full day name and an hour from 0 to 23. For example, `Monday` and `17` give an estimate of **44 people**.
 
-```sh
-python crowd.py
-```
+## Model
 
-Enter a location (`library` or `canteen`), a day type (`weekday` or `weekend`) and an hour from 8 to 18. For example, `library`, `weekday`, and `12` give an estimate of **59 people**.
+K-nearest neighbors regression averages the 60 readings closest in hour on the same day of the week. Newer readings win ties. Every time slot has enough exact matches, so the prediction uses the latest 60 matching training observations.
 
-The model uses the first three weeks of data for training. Its mean absolute error on the final week is **4.34 people**.
+The first 46,638 readings form the training set. On the final 15,546 readings, the mean absolute error was **7.72 people**. These are historical estimates, not live counts.
+
+## Data
+
+[Nick Rose, Crowdedness at the Campus Gym](https://www.kaggle.com/datasets/nsrose7224/crowdedness-at-the-campus-gym) on Kaggle. The original CSV is included unchanged as `gym.csv` under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) and [Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/).
